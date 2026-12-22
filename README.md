@@ -153,51 +153,17 @@ ORDER BY e.exam_date, t.start_time;
 
 ## Clash prevention
 
-Date and slot are stored in `exam`, while room and faculty are stored in `invigilation`. A plain `UNIQUE` constraint cannot span both tables, so the "no clash" rules need a trigger (or an application check).
+Some rules span more than one table, so a plain `UNIQUE` constraint cannot enforce them. Three `BEFORE INSERT` triggers do:
 
-```sql
-DELIMITER //
+| Trigger | Rule |
+|---|---|
+| `trg_exam_class_clash` | A department and semester cannot have two exams in the same date and slot |
+| `trg_invigilation_clash` | A room or invigilator cannot be booked for two exams in the same date and slot |
+| `trg_seat_capacity` | A seat number cannot exceed the room's capacity |
 
-CREATE TRIGGER trg_no_room_clash
-BEFORE INSERT ON invigilation
-FOR EACH ROW
-BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM invigilation i
-    JOIN exam e  ON e.exam_id = i.exam_id
-    JOIN exam ne ON ne.exam_id = NEW.exam_id
-    WHERE i.room_id = NEW.room_id
-      AND e.exam_date = ne.exam_date
-      AND e.slot_id = ne.slot_id
-  ) THEN
-    SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'Room already booked for this date and slot';
-  END IF;
-END//
+The full code is in [`exam_timetable.sql`](exam_timetable_management_system/exam_timetable.sql).
 
-CREATE TRIGGER trg_no_invigilator_clash
-BEFORE INSERT ON invigilation
-FOR EACH ROW
-BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM invigilation i
-    JOIN exam e  ON e.exam_id = i.exam_id
-    JOIN exam ne ON ne.exam_id = NEW.exam_id
-    WHERE i.faculty_id = NEW.faculty_id
-      AND e.exam_date = ne.exam_date
-      AND e.slot_id = ne.slot_id
-  ) THEN
-    SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'Invigilator already assigned for this date and slot';
-  END IF;
-END//
-
-DELIMITER ;
-```
-
-The web demo runs the same two checks in JavaScript. Try **Room A101 on 23 Nov in Slot 1**: it is already taken, so the exam is refused.
+The web demo checks for clashes in JavaScript and does not connect to the database.
 
 ## Web demo
 
@@ -213,20 +179,17 @@ Exam slots: Slot 1 is 09:30 to 12:30, Slot 2 is 14:00 to 17:00.
 ## Project structure
 
 ```
-index.html    page layout, tabs and SQL schema reference
-style.css     styling
-script.js     demo data, clash checks, seat allocation
-README.md     this file
+exam_timetable_management_system/
+  exam_timetable.sql               schema, triggers, sample data, queries
+  exam_timetable_sample_data.sql   more sample data
+  index.html, style.css, script.js web demo
 ```
 
 ## Run locally
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/jaiaakash5607/exam_timetable_management_system.git
-   ```
-2. Open `index.html` in your browser. No installation is needed.
-3. To try the SQL, run the schema and triggers above in MySQL 8 (the `AUTO_INCREMENT`, `REGEXP` and `SIGNAL` syntax is MySQL).
+1. `git clone https://github.com/jaiaakash5607/exam_timetable_management_system.git`
+2. Open `exam_timetable_management_system/index.html` in a browser.
+3. To try the SQL, run `exam_timetable.sql` in MySQL 8.
 
 ## Author
 
